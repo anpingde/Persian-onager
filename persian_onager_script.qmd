@@ -1,0 +1,39 @@
+---
+title: "Persian Onager Script"
+format: html
+editor: visual
+---
+
+## Persian Onager Occupancy Model
+
+### Install and load packages
+
+```{r}
+library(readxl)
+library(unmarked)
+library(AHMbook)
+```
+
+### Load Onager data
+
+```{r}
+
+setwd("~/Desktop/Göttingen Courses/Assessment of wildlife/Persian Onager")
+getwd()
+po <- read_xlsx("WildAss_PersianOnager_data.xlsx")
+
+#Detection
+det <- as.matrix(po[,1:9]) 
+dim(det)
+
+#Effort 
+eff <- as.matrix(po[,10:18])
+dim(eff)
+
+date <-  (as.matrix(po[40:48], ncol=T, byrow=T)) # Julian dates
+
+elevation <- standardize(po$elevation_mean)
+ranger <- standardize(po$dist_rs)
+road <- standardize(po$dist_road)
+water <- standardize(po$dist_water)
+```
