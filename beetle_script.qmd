@@ -1,0 +1,193 @@
+---
+title: "bettle_script"
+format: html
+editor: visual
+---
+
+## Beetles Occupancy Model
+
+### Install and load packages
+
+```{r}
+library(readxl)
+library(unmarked)
+library(AHMbook)
+library(AICcmodavg)
+library(MuMIn)
+library(dplyr)
+```
+
+### Load Beetle data
+
+```{r}
+setwd("~/Desktop/Göttingen Courses/Assessment of wildlife/Beetles")
+getwd()
+
+beetles <- read_xlsx("Analysis_Table.xlsx", na="NA")
+beetles[is.na(beetles)] <- 0
+
+
+#Create presence/absence data by replacing values >0 with 1
+beetles2 <- beetles %>%
+  mutate(across(c(A.caspia_visit1, A.caspia_visit2, A.caspia_visit3, O.viridis_visit1...5, O.viridis_visit1...6, O.viridis_visit1...7), ~ as.integer(.x > 0)))
+head(beetles2)
+
+
+#Create a matrix with detection values
+y.Acas <- as.matrix(beetles2[,2:4]) 
+dim(y.Acas)
+head(y.Acas)
+
+y.Ovir <- as.matrix(beetles2[,5:7]) 
+dim(y.Ovir)
+head(y.Ovir)
+
+#Create unmarkedFrameOccu with data
+detection.A <- unmarkedFrameOccu(y.Acas)
+summary(detection.A)
+#48 sites
+#Maximum number of observations per site: 3 
+#Mean number of observations per site: 3 
+#Sites with at least one detection: 19 
+
+detection.O <- unmarkedFrameOccu(y.Ovir)
+summary(detection.O)
+#48 sites
+#Maximum number of observations per site: 3 
+#Mean number of observations per site: 3 
+#Sites with at least one detection: 47 
+```
+
+### Basic single-season occupancy model
+
+```{r}
+#Basic single-season occupancy model with intercepts only (detection and occupancy)
+#Null model
+#A.caspia
+occuA.m1 <- occu(formula = ~1 #detection formula
+                ~1 #occupancy formula
+                , data = detection.A)
+summary(occuA.m1)
+
+#Real estimate of occupancy with 95% CI
+predict(occuA.m1, newdata = data.frame(site=1), type = "state" ) #Occupancy ~0.40
+#Real estimate of detection with 95% CI
+predict(occuA.m1, newdata = data.frame(site=1), type = "det" ) #Detection ~0.84
+
+
+#O.viridis
+occuO.m1 <- occu(formula = ~1 #detection formula
+                 ~1 #occupancy formula
+                 , data = detection.O)
+summary(occuO.m1)
+
+predict(occuO.m1, newdata = data.frame(site=1), type = "state" ) #Occupancy ~0.98
+predict(occuO.m1, newdata = data.frame(site=1), type = "det" ) #Detection ~0.99
+```
+
+### Adding covariates for occupancy and detection
+
+```{r}
+#Observation-level covariates: different for each site and visit
+#effort <- as.matrix(po[,1:18])
+date <-  standardize(as.matrix(beetles2[18:20], ncol=T, byrow=T)) #Julian dates
+
+#Site-level covariates: differ between sites not time
+
+trees <- (beetles2$Trees) #nonnumeric value
+protection_status <- (beetles2$ProtectionStatus) #nonnumeric value
+relict_status <- (beetles2$RelictStatus) #nonnumeric value
+
+DBH <- standardize(beetles2$`DBH (mean)(cm)`)
+richness <- standardize(beetles2$`Richness (plant cover)`)
+veg_per <- standardize(beetles2$`Vegetation percentage`)
+lay_deadwood <- standardize(beetles2$`laying dead wood(m3/ha)`)
+stand_deadwood <- standardize(beetles2$`standing dead wood(m3/ha)`)
+deadwood_tot <- standardize(beetles2$`Dead wood (total)(m3/ha)`)
+tree_species <- standardize(beetles2$`number of tree species per plot`)
+tree_ind <- standardize(beetles2$`number of tree individual per plot`)
+livestock <- standardize(beetles2$`direct observed livestock`)
+elevation <- standardize(beetles2$`elevation(m)`)
+x_coord <- standardize(beetles2$x)
+y_coord <- standardize(beetles2$y)
+
+#Create unmarkedFrameOccu for covariates
+ufo.A <- unmarkedFrameOccu(y=y.Acas, siteCovs = data.frame(trees, protection_status, relict_status, DBH, richness, veg_per, lay_deadwood, stand_deadwood, deadwood_tot, tree_species, tree_ind, livestock, elevation, x_coord, y_coord),
+                         obsCovs = list(date=date))
+summary(ufo.A)
+
+ufo.O <- unmarkedFrameOccu(y=y.Ovir, siteCovs = data.frame(trees, protection_status, relict_status, DBH, richness, veg_per, lay_deadwood, stand_deadwood, deadwood_tot, tree_species, tree_ind, livestock, elevation, x_coord, y_coord),
+                           obsCovs = list(date=date))
+summary(ufo.O)
+```
+
+### A.caspia modeling
+
+```{r}
+#A.caspia detection probability
+summary(a1.1 <- occu(~date ~1, data = ufo.A)) #-0.492
+
+#Occupancy probability
+summary(a1.2 <- occu(~1 ~trees, data = ufo.A))
+summary(a1.3 <- occu(~1 ~protection_status, data = ufo.A))
+summary(a1.4 <- occu(~1 ~relict_status, data = ufo.A))
+summary(a1.5 <- occu(~1 ~DBH, data = ufo.A))
+summary(a1.6 <- occu(~1 ~richness, data = ufo.A))
+summary(a1.7 <- occu(~1 ~veg_per, data = ufo.A))
+summary(a1.8 <- occu(~1 ~lay_deadwood, data = ufo.A))    
+summary(a1.9 <- occu(~1 ~stand_deadwood, data = ufo.A))
+summary(a1.10 <- occu(~1 ~deadwood_tot, data = ufo.A))
+summary(a1.11 <- occu(~1 ~tree_species, data = ufo.A))
+summary(a1.12 <- occu(~1 ~tree_ind, data = ufo.A))
+summary(a1.13 <- occu(~1 ~livestock, data = ufo.A))
+summary(a1.14 <- occu(~1 ~elevation, data = ufo.A))
+summary(a1.15 <- occu(~1 ~x_coord, data = ufo.A))
+summary(a1.16 <- occu(~1 ~y_coord, data = ufo.A))
+
+model.sel(a1.2, a1.3, a1.4, a1.5, a1.6, a1.7, a1.8, a1.9, a1.10, a1.11, a1.12, a1.13, a1.14, a1.15, a1.16, rank = AIC)
+#a1.8  lay_deadwood  73.5
+#a1.6  richness      74.0
+#a1.10 deadwood_tot  75.4
+
+summary(a1.17 <- occu(~date ~lay_deadwood, data = ufo.A)) #73.8
+summary(a1.18 <- occu(~1 ~lay_deadwood + richness, data = ufo.A)) #75.1
+summary(a1.18 <- occu(~1 ~lay_deadwood + richness + deadwood_tot, data = ufo.A)) #76.9
+
+```
+
+### O.viridis modeling
+
+```{r}
+#O.viridis detection probability
+summary(o1.1 <- occu(~date ~1, data = ufo.O)) #0.036
+
+#Occupancy probability
+summary(o1.2 <- occu(~1 ~trees, data = ufo.O))
+summary(o1.3 <- occu(~1 ~protection_status, data = ufo.O))
+summary(o1.4 <- occu(~1 ~relict_status, data = ufo.O))
+summary(o1.5 <- occu(~1 ~DBH, data = ufo.O))
+summary(o1.6 <- occu(~1 ~richness, data = ufo.O))
+summary(o1.7 <- occu(~1 ~veg_per, data = ufo.O))
+summary(o1.8 <- occu(~1 ~lay_deadwood, data = ufo.O))    
+summary(o1.9 <- occu(~1 ~stand_deadwood, data = ufo.O))
+summary(o1.10 <- occu(~1 ~deadwood_tot, data = ufo.O))
+summary(o1.11 <- occu(~1 ~tree_species, data = ufo.O))
+summary(o1.12 <- occu(~1 ~tree_ind, data = ufo.O))
+summary(o1.13 <- occu(~1 ~livestock, data = ufo.O))
+summary(o1.14 <- occu(~1 ~elevation, data = ufo.O))
+summary(o1.15 <- occu(~1 ~x_coord, data = ufo.O))
+summary(o1.16 <- occu(~1 ~y_coord, data = ufo.O))
+
+model.sel(o1.2, o1.3, o1.4, o1.5, o1.6, o1.7, o1.8, o1.9, o1.10, o1.11, o1.12, o1.13, o1.14, o1.15, o1.16, rank = AIC)
+
+#o1.16  y_coord.  33.9
+#o1.15. x_coord.  34.0
+#o1.14. elevation 34.2
+#o1.12. tree_ind. 34.2
+
+summary(o1.14 <- occu(~date ~elevation, data = ufo.O)) #36.2
+summary(o1.14 <- occu(~date ~tree_ind, data = ufo.O)) #36.1
+summary(o1.14 <- occu(~1 ~y_coord + x_coord, data = ufo.O)) #35.9
+summary(o1.14 <- occu(~1 ~y_coord + elevation, data = ufo.O)) #35.8
+
+```
